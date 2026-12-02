@@ -1,0 +1,163 @@
+---
+name: free-outsourcing
+description: "Build and maintain an ordered tier list of the free models this harness can reach, then outsource the main model's work to them best-first. Use whenever the user mentions free models, free LLM tiers, saving tokens or API cost, outsourcing to subagents, model tier lists, or asks which connected models are free and how good they are. Also use when a task is mostly grunt work (summaries, codebase search, boilerplate, tests, mechanical refactors, first drafts) that a free worker could do, even if the user never says free."
+---
+
+# Free Outsourcing
+
+You orchestrate. The model running this session plans, judges and integrates; free models do the typing. Paid tokens should buy decisions, not boilerplate.
+
+This skill only works if the inventory is real. A guessed free model costs the user a failed run, a retry, and trust. So the sequence below is a gate, not a menu: no delegation until the tier list exists and every "free" claim has evidence.
+
+## Contract
+
+Before any delegated work, produce these artifacts in `.free-outsourcing/` at the project root:
+
+1. `models.json` - every model the harness can run, with free/paid classification and evidence.
+2. `tierlist.json` - tiers plus a flat `order` array that is the single source of truth for delegation.
+3. `TIERLIST.md` - the same ranking, human-readable.
+
+If the user only asked for the list or the ranking, do phases 1-3 and stop. If the user asked for work, continue to phase 4. If no model qualifies as free, say so plainly and do the work yourself. Never invent a free model, a price, or a benchmark score.
+
+## Phase 1 - Inventory
+
+1. Detect the harness (`opencode`, `claude`, `codex`, or other) and read the matching section of `references/harness-recipes.md`. The harness is the only authority on which model IDs are runnable; a model listed on a pricing site but not configured in the harness is unusable.
+2. Enumerate runnable IDs:
+   - OpenCode: `opencode models` (the `models` tool also works).
+   - Other harnesses: follow the recipe, then feed the IDs to the script with `--from-file`.
+3. Run the discovery script with the project root as the working directory (so state lands in the project, not in the skill folder):
+
+   ```sh
+   python3 <skill-dir>/scripts/discover_models.py --out .free-outsourcing
+   python3 <skill-dir>/scripts/discover_models.py --refresh  # re-fetch pricing
+   ```
+
+   It joins each runnable ID with models.dev pricing, capabilities and context, detects local endpoints from OpenCode config, and classifies every model. Reuse an existing `models.json` if it is under 24 hours old and the harness has not changed; a full re-run is only needed when the catalogue moved.
+4. Resolve every `free: null` entry before ranking. Missing pricing is not zero price. Check the provider's pricing page or ask the user; if you cannot confirm, leave it out of the free pool.
+5. Treat these as three different things, because they have different failure modes:
+   - `zero_price` / `local` - genuinely free per token. Local endpoints are the most reliable and the most private.
+   - `free_variant` (`:free`, `-free`) - free but usually quota-limited and sometimes a distilled or quantized sibling, not the paid model with the same name.
+   - `free_tier` - a paid model with a free quota. Usable, but the quota is the constraint; rank it below hard-free models.
+6. Show the user a compact inventory: model ID, free kind, context, tool calling, quota risk, evidence. Do not dump the raw JSON.
+
+Models with `tool_call: false` can still write prose, but they cannot drive an agentic task. Keep them out of the delegation order unless the task is pure text generation.
+
+## Phase 2 - Determine quality
+
+Judge each candidate on evidence, cheapest evidence first:
+
+1. **Access check (required).** Run the three probes in `references/quality-rubric.md` against the model through the harness. They verify that the model exists, can call tools, can fix code that a test verifies, and can follow an output contract. A failed access probe removes the model from the order regardless of its reputation.
+2. **Benchmarks (when web access exists).** Prefer coding benchmarks for coding work (SWE-bench Verified, Terminal-Bench, LiveCodeBench, Aider polyglot) and LMArena / Artificial Analysis for general quality. Record source and date in `evidence`. A benchmark for a paid namesake does not automatically transfer to a free variant.
+3. **Harness metadata.** `context`, `reasoning`, `tool_call`, `status` and release date come free from the inventory. Deprecated or alpha models start lower and need a passing smoke test.
+4. **Observed reliability.** After real runs, `stats.pass_rate` from `record_run.py` outranks any reputation.
+
+Score 0-100 per model: capability 40, task fit 20, reliability 20, context 10, speed 5, quota 5. Map to tiers: S >= 85, A 70-84, B 55-69, C 40-54, D < 40. Any model that fails the access check goes to `excluded` with the reason, not to D. The full rubric and probe prompts are in `references/quality-rubric.md`.
+
+If you have no web access, say in `evidence` that the score is a heuristic from metadata, family track record and probes. Do not fabricate benchmark numbers.
+
+## Phase 3 - Publish the tier list
+
+Write `.free-outsourcing/tierlist.json`:
+
+```json
+{
+  "version": 1,
+  "generated_at": "2026-12-02T12:00:00+00:00",
+  "harness": "opencode",
+  "main_model": "provider/model-or-null",
+  "order": ["best/free-model", "next/free-model"],
+  "excluded": [{"id": "x/y", "reason": "no tool calling"}],
+  "models": [
+    {
+      "id": "best/free-model",
+      "tier": "S",
+      "score": 88,
+      "fits": ["code", "review", "summarize"],
+      "evidence": "models.dev 0/0; tool probe pass; SWE-bench 71% (2026-11-20)",
+      "stats": {"runs": 0, "passes": 0, "fails": 0, "consecutive_fails": 0, "cooldown_until": null, "smoke": "passed"}
+    }
+  ]
+}
+```
+
+Ordering rules, applied in this order:
+
+1. Tier: S, A, B, C, D.
+2. Task fit: models tagged for the task class before generalists.
+3. Score descending.
+4. Quota risk: low before medium before high, so scarce quota is spent last.
+5. Context window descending.
+6. Observed pass rate.
+
+Then flatten the result into `order`. That array, not the tiers, is what phase 4 reads. Write `TIERLIST.md` with one line per model: rank, tier, ID, score, best-fit tags, quota, evidence source. Present that list to the user in at most 15 lines and note how many models were excluded and why.
+
+Keep the tier list in the project, not in the skill directory. It describes this machine's keys and quotas, so it should not be committed. Add `.free-outsourcing/` to `.gitignore` if the project has one.
+
+## Phase 4 - Outsource
+
+### Split the work
+
+Keep for yourself: interpreting ambiguous intent, architecture and design decisions, security-sensitive review, destructive operations, resolving conflicting worker outputs, and the final answer. You are accountable for the result; a worker is not.
+
+Delegate: codebase search and file summaries, test generation for an existing spec, boilerplate and mechanical refactors, documentation and changelogs, data extraction and translation, independent second opinions, and first drafts that you will edit. A good chunk has objective acceptance criteria and fits in one brief.
+
+Do not hand a worker the whole task. If you cannot state how you will verify the output, you cannot delegate it safely.
+
+### Write a self-contained brief
+
+Subagents start with fresh context and cannot see this conversation. Give them everything:
+
+```text
+ROLE: You are a worker. Do the task; do not ask questions.
+GOAL: <one sentence>
+CONTEXT (you have no prior conversation): <facts, paths, constraints>
+INPUTS: <files to read, commands already run>
+DELIVERABLE: <exact format: patch, file list, JSON, report>
+ACCEPTANCE: <objective checks the orchestrator will run>
+RULES: read-only unless stated; no network; no secrets; if blocked reply "BLOCKED: <reason>";
+       never claim work you did not do.
+```
+
+### Pick and dispatch
+
+Walk `order` from the top. Skip models that are in cooldown, marked `suspect`, or whose `fits` do not cover the task class. Dispatch independent chunks in parallel by calling the subagent tool several times in one turn; sequential chunks go one at a time so a failure does not cascade.
+
+Harness-specific invocation (subagent `model` field, `opencode run -m`, `claude -p --model`, etc.) is in `references/harness-recipes.md`. If the harness cannot select a model for a worker, stop and tell the user; do not pretend to outsource.
+
+### Verify, then integrate
+
+A worker's "done" is a claim, not evidence. Run the acceptance checks yourself: execute the tests, read the diff, parse the JSON, check the file exists with the expected content. Then:
+
+- Pass: record it, keep the worker's output as a draft, and integrate it yourself.
+- Fail: retry once with the exact failure message attached. If it fails again, move to the next model in `order`.
+- Rate limited: record `rate_limited` with a cooldown and move on immediately.
+
+Record every run so the ranking learns:
+
+```sh
+python3 scripts/record_run.py --model <id> --task "<chunk>" --outcome pass --note "tests green"
+python3 scripts/record_run.py --model <id> --outcome rate_limited --cooldown 30
+```
+
+The script appends to `runs.jsonl`, updates stats, and marks a model `suspect` after two consecutive failures or a pass rate under 50% across four runs. Demote or exclude suspects before the next delegation; do not let a bad tier list keep spending retries.
+
+### Report
+
+End with a short table: worker model, chunk, outcome, and what you verified. Report cost savings only when you know the main model's price and the token counts; otherwise describe the saving qualitatively. Never invent numbers.
+
+## Guardrails
+
+- Never send credentials, `.env` contents, private keys, customer data or proprietary code to an external free endpoint. Local models are fine for sensitive material; ask the user if unsure.
+- Workers propose; you execute anything destructive. No `rm -rf`, migrations, force-pushes or production commands from a free model without your review.
+- Free quota is shared and fragile. Probe each model once, reuse results, and do not burn a whole free tier on discovery.
+- Providers change prices and limits without notice. Re-run discovery when a model appears, when a run fails twice, or after seven days.
+- Free variants are often weaker than their paid namesakes. Rank what the harness actually runs, not the name on the label.
+
+## Definition of done
+
+- [ ] `.free-outsourcing/models.json` exists, was generated this session or is under seven days old, and covers every runnable model.
+- [ ] Every model marked free has evidence: zero price, local endpoint, or a confirmed free tier.
+- [ ] `.free-outsourcing/tierlist.json` has a non-empty `order`, or an explicit "no free models" statement to the user.
+- [ ] Each delegated chunk was verified by running its acceptance checks, not by trusting the worker.
+- [ ] Runs were recorded and any suspect model was demoted or excluded.
+- [ ] The final answer is yours: integrated, checked, and honest about what a free model produced.

@@ -1,0 +1,4 @@
+.free-outsourcing/
+__pycache__/
+*.pyc
+.DS_Store
