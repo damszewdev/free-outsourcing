@@ -33,11 +33,12 @@ If the user only asked for the list or the ranking, do phases 1-3 and stop. If t
    ```
 
    It joins each runnable ID with models.dev pricing, capabilities and context, detects local endpoints from OpenCode config, and classifies every model. Reuse an existing `models.json` if it is under seven days old and the harness has not changed; regenerate it when the catalogue moved.
-4. Resolve every `free: null` entry before ranking. Missing pricing is not zero price. Check the provider's pricing page or ask the user; if you cannot confirm, leave it out of the free pool.
-5. Treat these as three different things, because they have different failure modes:
+4. Resolve every `free: null` entry before ranking. Missing pricing is not zero price. Check the provider's pricing page; if you cannot confirm it, exclude it with a reason and continue. Only ask the user when they are present and the answer changes the ranking.
+5. Treat these as different things, because they have different failure modes:
    - `zero_price` / `local` - genuinely free per token. Local endpoints are the most reliable and the most private.
    - `free_variant` (`:free`, `-free`) - free but usually quota-limited and sometimes a distilled or quantized sibling, not the paid model with the same name.
    - `free_tier` - a paid model with a free quota. Usable, but the quota is the constraint; rank it below hard-free models.
+   - `router` - a free alias that forwards to other models (for example a "free models router"). Its quality changes per request, so keep it out of the order.
 6. Show the user a compact inventory: model ID, free kind, context, tool calling, quota risk, evidence. Do not dump the raw JSON.
 
 Models with `tool_call: false` can still write prose, but they cannot drive an agentic task. Keep them out of the delegation order unless the task is pure text generation.
@@ -46,7 +47,7 @@ Models with `tool_call: false` can still write prose, but they cannot drive an a
 
 Judge each candidate on evidence, cheapest evidence first:
 
-1. **Access check (required).** Run the three probes in `references/quality-rubric.md` against the model through the harness. They verify that the model exists, can call tools, can fix code that a test verifies, and can follow an output contract. A failed access probe removes the model from the order regardless of its reputation.
+1. **Access check (required).** Run the three probes in `references/quality-rubric.md` against the model through the harness. Probe A is the gate: if the model cannot create a file with a tool, it goes to `excluded` regardless of reputation. Probes B and C grade capability and task fit, so a model that fails B can still be ranked for search or summarization. If B or C is untested, cap capability at 25 and say so in `evidence`.
 2. **Benchmarks (when web access exists).** Prefer coding benchmarks for coding work (SWE-bench Verified, Terminal-Bench, LiveCodeBench, Aider polyglot) and LMArena / Artificial Analysis for general quality. Record source and date in `evidence`. A benchmark for a paid namesake does not automatically transfer to a free variant.
 3. **Harness metadata.** `context`, `reasoning`, `tool_call`, `status` and release date come free from the inventory. Deprecated or alpha models start lower and need a passing smoke test.
 4. **Observed reliability.** After real runs, `stats.pass_rate` from `record_run.py` outranks any reputation.
@@ -83,11 +84,13 @@ Write `.free-outsourcing/tierlist.json`:
 Ordering rules, applied in this order:
 
 1. Tier: S, A, B, C, D.
-2. Task fit: models tagged for the task class before generalists.
+2. Task fit: keep models whose `fits` cover the task class; fall back to generalists only when none do. The number of tags is not a ranking signal.
 3. Score descending.
 4. Quota risk: low before medium before high, so scarce quota is spent last.
 5. Context window descending.
 6. Observed pass rate.
+
+`excluded` holds every model kept out of `order`: failed probe A, no tool calling, unknown pricing, a free router alias, or a deprecated endpoint. Use a short reason code (`no-tools`, `no-evidence`, `probe-a-failed`, `router`, `deprecated`). Set `stats.smoke` to `untested`, `passed` or `failed` after phase 2; do not leave the invented default.
 
 Then flatten the result into `order`. That array, not the tiers, is what phase 4 reads. Write `TIERLIST.md` with one line per model: rank, tier, ID, score, best-fit tags, quota, evidence source. Present that list to the user in at most 15 lines and note how many models were excluded and why.
 

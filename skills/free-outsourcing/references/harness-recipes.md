@@ -22,6 +22,7 @@ subagent(agent="general", model="provider/model", prompt="<self-contained brief>
 - The child has no memory of this conversation. Everything it needs must be in the prompt.
 - Variants use `provider/model#variant`, exactly as `opencode models` prints them.
 - CLI fallback: `opencode run -m provider/model "<brief>" --agent general`. Add `--auto` only for a sandboxed task where you have reviewed what it can touch. `--format json` helps when a script consumes the result.
+- If the subagent tool is not available because you are already a subagent, the CLI is the probe path: `opencode run -m provider/model "<probe>" --agent general --auto --archived` from the project root. `--auto` is acceptable for a probe confined to `.free-outsourcing/probe/`; verify the result with `cat -A` afterwards instead of trusting the reply.
 - Custom providers, including Ollama and LM Studio, are configured in `~/.config/opencode/opencode.json(c)` or the project config. If `baseURL` points at localhost, tokens are free; `discover_models.py` detects this.
 
 ## Claude Code

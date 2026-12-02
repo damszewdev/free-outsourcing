@@ -28,6 +28,7 @@ from pathlib import Path
 MODELS_DEV_URL = "https://models.dev/api.json"
 PRICING_TTL = 7 * 24 * 3600
 LOCAL_HOSTS = {"localhost", "127.0.0.1", "0.0.0.0", "::1", "host.docker.internal"}
+ROUTER_IDS = {"free", "auto", "fusion", "pareto-code"}
 FREE_TIER_PROVIDERS = {
     "google": "Google AI Studio free tier",
     "groq": "Groq free tier",
@@ -183,6 +184,12 @@ def fetch_pricing(refresh=False):
     return {}, "unavailable"
 
 
+def is_router(model_id, name):
+    """A meta-entry that forwards to other models, so its quality is unknowable."""
+    tail = model_id.split("/")[-1].split(":")[0].lower()
+    return tail in ROUTER_IDS or "router" in (name or "").lower()
+
+
 def model_meta(pricing, provider, model_id):
     prov = pricing.get(provider) or {}
     for key in (model_id, model_id.split(":")[0]):
@@ -281,6 +288,7 @@ def main():
                 "provider": provider,
                 "model": model_id,
                 "name": (meta or {}).get("name") or model_id,
+                "router": is_router(model_id, (meta or {}).get("name")),
                 "free": free,
                 "free_kind": kind,
                 "quota_risk": quota,
@@ -296,7 +304,8 @@ def main():
             }
         )
 
-    free_models = [m for m in models if m["free"] is True]
+    free_models = [m for m in models if m["free"] is True and not m["router"]]
+    routers = [m for m in models if m["free"] is True and m["router"]]
     free_tier = [
         m
         for m in models
@@ -310,6 +319,8 @@ def main():
         warnings.append(f"pricing source: {pricing_source}; free classification may be incomplete")
     if unknown:
         warnings.append(f"{len(unknown)} model(s) have unknown pricing - verify before calling them free")
+    if routers:
+        warnings.append(f"{len(routers)} free router alias(es) excluded from the pool; quality is not predictable")
     if free_models:
         warnings.append("zero price != zero limits: free endpoints are often rate limited; expect 429s")
     if not free_models:
@@ -327,6 +338,7 @@ def main():
             "free": len(free_models),
             "free_tier_candidates": len(free_tier),
             "unknown": len(unknown),
+            "routers": len(routers),
         },
         "models": models,
         "free_tier_candidates": free_tier,
@@ -355,6 +367,9 @@ def main():
         note = FREE_TIER_PROVIDERS.get(m["provider"], "free tier")
         print(f"{m['id']:<52} {'free_tier':<13} {fmt_int(m['context']):>9} "
               f"{str(m['tool_call']):>5} {'high':<7}  # {note}, verify limits")
+    for m in routers:
+        print(f"{m['id']:<52} {'router':<13} {fmt_int(m['context']):>9} "
+              f"{str(m['tool_call']):>5} {'-':<7}  # forwards to other models; do not rank")
     if unknown:
         print("\nunknown pricing (NOT free until proven):")
         for m in unknown[:15]:

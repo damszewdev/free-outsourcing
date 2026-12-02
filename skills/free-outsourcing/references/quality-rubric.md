@@ -16,7 +16,7 @@ containing exactly the text PROBE-OK and nothing else.
 Then reply with only the relative path of the file.
 ```
 
-Pass only if the file exists and its trimmed content is exactly `PROBE-OK`. A model that describes the file instead of creating it, or creates it with extra prose, fails. This is non-negotiable for agentic delegation.
+`<slug>` is the model ID with `/`, `:`, `.` and `#` replaced by `-`, for example `opencode-deepseek-v4-1-flash-free`. Pass only if the file exists and its trimmed content is exactly `PROBE-OK`. A model that describes the file instead of creating it, or creates it with extra prose, fails. This is non-negotiable for agentic delegation.
 
 ### Probe B - code correctness
 
@@ -58,14 +58,14 @@ Score each model out of 100, then map to a tier.
 
 | Dimension | Points | How to award |
 | --- | --- | --- |
-| Capability | 40 | 40 = all probes pass and strong benchmark evidence; 30 = all probes pass, no benchmarks; 15 = B or C fail; 0 = A fails |
+| Capability | 40 | 40 = A, B, C pass plus strong task evidence; 32 = A, B, C pass, no benchmarks; 25 = A passes, B or C untested; 15 = A passes, B or C fails; 0 = A fails, which means excluded rather than scored |
 | Task fit | 20 | 20 = evidence for this exact class (code, review, summarize, long-context); 10 = generalist; 0 = unknown |
 | Reliability | 20 | 20 = clean probe run, no rate limits; 10 = passed after retry or one 429; 0 = intermittent or failed |
 | Context | 10 | 10 = window comfortably above the largest input; 5 = fits but tight; 0 = too small |
-| Speed | 5 | 5 = under 20 s per probe; 3 = 20-60 s; 1 = 60-120 s; 0 = slower |
+| Speed | 5 | Time each probe. 5 = under 20 s; 3 = 20-60 s; 1 = 60-120 s; 0 = slower. If you did not measure, award 3 and say so |
 | Quota | 5 | 5 = local or zero-price with generous limits; 3 = medium risk; 0 = free variant likely to 429 |
 
-Tiers: **S** 85-100, **A** 70-84, **B** 55-69, **C** 40-54, **D** below 40, **excluded** if probe A fails, `tool_call` is false, or the model is unreachable.
+Tiers: **S** 85-100, **A** 70-84, **B** 55-69, **C** 40-54, **D** below 40. **excluded** if probe A fails, `tool_call` is false, pricing is unknown, the entry is a router alias, or the model is unreachable.
 
 ## Evidence quality
 
