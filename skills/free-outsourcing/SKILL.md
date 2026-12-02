@@ -1,13 +1,13 @@
 ---
 name: free-outsourcing
-description: "Build and maintain an ordered tier list of the free models this harness can reach, then outsource the main model's work to them best-first. Use whenever the user mentions free models, free LLM tiers, saving tokens or API cost, outsourcing to subagents, model tier lists, or asks which connected models are free and how good they are. Also use when a task is mostly grunt work (summaries, codebase search, boilerplate, tests, mechanical refactors, first drafts) that a free worker could do, even if the user never says free."
+description: "Build and maintain an ordered tier list of the free models this harness can reach, then outsource the main model's work to them best-first. Use whenever the user mentions free models, free LLM tiers, saving tokens or API cost, outsourcing to subagents, model tier lists, model inventory, or asks which models are connected to the harness and how good they are. Also use when a task is mostly grunt work (summaries, codebase search, boilerplate, tests, mechanical refactors, first drafts) that a free worker could do, even if the user never says free."
 ---
 
 # Free Outsourcing
 
 You orchestrate. The model running this session plans, judges and integrates; free models do the typing. Paid tokens should buy decisions, not boilerplate.
 
-This skill only works if the inventory is real. A guessed free model costs the user a failed run, a retry, and trust. So the sequence below is a gate, not a menu: no delegation until the tier list exists and every "free" claim has evidence.
+This skill only works if the inventory is real. A guessed free model costs the user a failed run, a retry, and trust. So the sequence below is a gate, not a menu: no task delegation until the tier list exists and every "free" claim has evidence. Running the probes in phase 2 is inventory work, not outsourcing, and is allowed before the list is complete.
 
 ## Contract
 
@@ -32,7 +32,7 @@ If the user only asked for the list or the ranking, do phases 1-3 and stop. If t
    python3 <skill-dir>/scripts/discover_models.py --refresh  # re-fetch pricing
    ```
 
-   It joins each runnable ID with models.dev pricing, capabilities and context, detects local endpoints from OpenCode config, and classifies every model. Reuse an existing `models.json` if it is under 24 hours old and the harness has not changed; a full re-run is only needed when the catalogue moved.
+   It joins each runnable ID with models.dev pricing, capabilities and context, detects local endpoints from OpenCode config, and classifies every model. Reuse an existing `models.json` if it is under seven days old and the harness has not changed; regenerate it when the catalogue moved.
 4. Resolve every `free: null` entry before ranking. Missing pricing is not zero price. Check the provider's pricing page or ask the user; if you cannot confirm, leave it out of the free pool.
 5. Treat these as three different things, because they have different failure modes:
    - `zero_price` / `local` - genuinely free per token. Local endpoints are the most reliable and the most private.
@@ -135,8 +135,8 @@ A worker's "done" is a claim, not evidence. Run the acceptance checks yourself: 
 Record every run so the ranking learns:
 
 ```sh
-python3 scripts/record_run.py --model <id> --task "<chunk>" --outcome pass --note "tests green"
-python3 scripts/record_run.py --model <id> --outcome rate_limited --cooldown 30
+python3 <skill-dir>/scripts/record_run.py --model <id> --task "<chunk>" --outcome pass --note "tests green"
+python3 <skill-dir>/scripts/record_run.py --model <id> --outcome rate_limited --cooldown 30
 ```
 
 The script appends to `runs.jsonl`, updates stats, and marks a model `suspect` after two consecutive failures or a pass rate under 50% across four runs. Demote or exclude suspects before the next delegation; do not let a bad tier list keep spending retries.
