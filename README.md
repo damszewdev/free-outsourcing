@@ -46,7 +46,7 @@ X  groq/allam-2-7b                      -                 excluded    no tool ca
 
 ## How it works
 
-1. **Inventory.** `scripts/discover_models.py` reads the harness catalogue (`opencode models`, or a list you supply), joins it with models.dev pricing and capabilities, detects local endpoints, and classifies each model. Missing pricing is reported as unknown, never as free.
+1. **Inventory.** `scripts/discover_models.py` reads the harness catalogue (`opencode models`, or a list you supply), joins it with models.dev pricing and capabilities, detects local endpoints, and classifies each model. The script is offline by default: pass `--allow-network` to authorize a fetch, or `--pricing-file` to use a snapshot you reviewed. Catalogue strings are sanitized and capped, and a SHA-256 is recorded. Missing pricing is reported as unknown, never as free.
 2. **Quality.** Each candidate passes three probe tasks through the harness: a tool loop, a code fix verified by assertions, and a strict JSON contract. Benchmarks are used only as supporting evidence, with a source and a date.
 3. **Tier list.** Scores map to S/A/B/C/D, with task-fit tags and quota risk. The flattened `order` is the delegation contract.
 4. **Outsource.** The main model splits off verifiable chunks, writes self-contained briefs, dispatches to the best available free model, runs the acceptance checks itself, retries once, then moves down the list. `scripts/record_run.py` tracks pass rates, benches rate-limited models, and flags repeat offenders.
@@ -56,12 +56,12 @@ The main model keeps planning, ambiguous decisions, security review and final in
 ## Requirements
 
 - Python 3.9+ for the two scripts (stdlib only).
-- Network access to `models.dev` for pricing metadata; results are cached for a week and degrade gracefully offline.
+- Optional network access to `models.dev` for pricing metadata. It is never fetched silently: opt in with `--allow-network`, or supply your own `--pricing-file`. Results are cached for a week and degrade gracefully offline.
 - A harness that can launch a worker with a chosen model. If it cannot, the skill says so instead of faking it.
 
 ## Safety
 
-Free endpoints are external services. The skill forbids sending credentials, `.env` contents, private keys or customer data to them, and keeps destructive operations with the main model. Local endpoints are preferred for sensitive material. Free quotas are shared and rate-limited, so probes are cached and cooldowns are respected.
+Free endpoints are external services. The skill forbids sending credentials, `.env` contents, private keys or customer data to them, and keeps destructive operations with the main model. Local endpoints are preferred for sensitive material. Before the first non-local dispatch it asks for explicit consent, keeps the harness's normal permission prompts, and never uses auto-approval or permission-bypass flags. The models.dev catalogue is treated as untrusted reference data: strings are sanitized, free-form names are dropped, file size is capped, and the source hash is recorded. Free quotas are shared and rate-limited, so probes are cached and cooldowns are respected.
 
 ## Repository layout
 

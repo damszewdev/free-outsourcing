@@ -4,7 +4,7 @@ Quality here means "how well this model performs the work I am about to delegate
 
 ## The three access probes
 
-Run these through the harness that will actually execute the work, with the candidate model, before it enters the tier list. They are cheap, objective, and catch the failure that matters most: a model that cannot drive tools. Probe once per model per week, not once per task.
+Run these through the harness that will actually execute the work, with the candidate model, before it enters the tier list. They are cheap, objective, and catch the failure that matters most: a model that cannot drive tools. Probe once per model per week, not once per task. Keep the user's normal approval flow; never use auto-approval flags to make a probe pass.
 
 ### Probe A - tool loop (required)
 
