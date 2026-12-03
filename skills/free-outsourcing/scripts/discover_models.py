@@ -496,6 +496,7 @@ def main():
         "catalogue_untrusted": True,
         "network_authorized": bool(args.allow_network),
         "catalogue_authorized": bool(args.allow_network or args.pricing_file),
+        "pricing_policy": "eligibility only; quality is scored from benchmarks, never price",
         "local_providers": local_providers,
         "counts": {
             "total": len(models),

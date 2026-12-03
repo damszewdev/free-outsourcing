@@ -2,7 +2,7 @@
 
 [![skills.sh](https://skills.sh/b/damszewdev/free-outsourcing)](https://skills.sh/damszewdev/free-outsourcing)
 
-An agent skill that turns your paid model into an orchestrator and puts the free models in your harness to work. It inventories what the harness can actually run, separates genuinely free models from paid ones, probes their quality, publishes an ordered tier list, and outsources chunks of work best-first with verification.
+An agent skill that turns your paid model into an orchestrator and puts the free models in your harness to work. It inventories what the harness can actually run, separates genuinely free models from paid ones, scores quality from task-class benchmarks and probes, publishes an ordered tier list, and outsources chunks of work best-first with verification.
 
 > Your paid model plans. Free models type.
 
@@ -38,16 +38,16 @@ The skill then produces, in the project:
 Example:
 
 ```text
-S  opencode/deepseek-v4.1-flash-free    code, review      free 0/0    probes pass
-A  opencode/big-pickle                  summarize, search free 0/0    probes pass
-B  openrouter/google/gemma-4-31b:free   extract, rewrite  :free       quota-limited
-X  groq/allam-2-7b                      -                 excluded    no tool calling
+S  opencode/deepseek-v4.1-flash-free    code, review      SWE-bench 71% (2026-11-20)
+A  opencode/big-pickle                  summarize, search LMArena top-20 (2026-11)
+B  openrouter/google/gemma-4-31b:free   extract, rewrite  no benchmark, probes pass
+X  groq/allam-2-7b                      -                 excluded: no tool calling
 ```
 
 ## How it works
 
 1. **Inventory.** `scripts/discover_models.py` reads the harness catalogue (`opencode models`, or a list you supply), joins it with models.dev pricing and capabilities, detects local endpoints, and classifies each model. The script is offline by default: pass `--allow-network` to authorize a fetch, or `--pricing-file` to use a snapshot you reviewed. Catalogue strings are sanitized and capped, and a SHA-256 is recorded. Missing pricing is reported as unknown, never as free.
-2. **Quality.** Each candidate passes three probe tasks through the harness: a tool loop, a code fix verified by assertions, and a strict JSON contract. Benchmarks are used only as supporting evidence, with a source and a date.
+2. **Quality.** Each candidate is scored from task-class benchmarks first (SWE-bench, Terminal-Bench, LiveCodeBench, Aider, LMArena and long-context suites), with the benchmark name, metric, date and source recorded. The three probes gate tool access and fill capability gaps when no benchmark exists. Price never changes the score; a cheap unbenchmarked model stays at the heuristic cap.
 3. **Tier list.** Scores map to S/A/B/C/D, with task-fit tags and quota risk. The flattened `order` is the delegation contract.
 4. **Outsource.** The main model splits off verifiable chunks, writes self-contained briefs, dispatches to the best available free model, runs the acceptance checks itself, retries once, then moves down the list. `scripts/record_run.py` tracks pass rates, benches rate-limited models, and flags repeat offenders.
 
